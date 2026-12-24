@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>間取りエディタ 試作</title>
+<meta name="claude:search" content="タッチで操作する間取り作成アプリの試作。部屋や設備の部品をグリッド上に並べ、ドラッグで移動し、ハンドルでサイズを変えて間取りを作る。尺モジュールとメーターモジュールの切り替え、グリッドの1〜4分割、床材の変更、壁の削除、窓やドアの壁への吸着、帖数と延床面積の自動計算ができる。マイホームデザイナーのような住宅プランニングツール。">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f5bea">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="間取り">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f6,#0b0f15);--panel:light-dark(#ffffff,#151a23);--ink:light-dark(#17202c,#e7ebf2);--sub:light-dark(#5f6a7a,#97a2b4);--line:light-dark(#dfe4ec,#262e3b);--acc:#2f5bea;--warn:#ea7517;--paper:light-dark(#fdfdfb,#10141b);--g1:light-dark(#e3e8f0,#1b2230);--g2:light-dark(#b3c0d4,#36435c);--wall:light-dark(#283141,#d3d9e4);--fx:light-dark(#ffffff,#283041);--chip:light-dark(#f1f3f8,#1d2430)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;margin-right:4px}
+.brand i{width:26px;height:26px;border-radius:7px;background:var(--acc);display:grid;place-items:center}
+.brand small{font-weight:600;font-size:11px;color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent);padding:2px 7px;border-radius:99px}
+.grp{display:flex;align-items:center;gap:6px}
+.grp>span{font-size:12px;color:var(--sub)}.x{font-style:normal}@media(max-width:1320px){.grp>span{display:none}}
+.seg{display:flex;background:var(--chip);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:none;padding:0 11px;height:34px;border-radius:8px;font-size:13px;font-weight:600;color:var(--sub);white-space:nowrap;flex:1}
+.seg button.on{background:var(--panel);color:var(--acc);box-shadow:0 1px 3px #0002}
+.sp{flex:1}
+.ib{border:0;background:var(--chip);height:40px;min-width:40px;padding:0 10px;border-radius:10px;display:grid;place-items:center;font-size:13px;font-weight:600}
+.ib:disabled{opacity:.35}
+.ib.warn{color:#fff;background:var(--warn)}
+@media(max-width:760px){header{gap:6px;padding:6px 8px;flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x}header>*{flex:none}.bt{display:none}.sp{flex:1 0 4px}.brand{font-size:14px}.brand small{display:none}.x{display:none}.seg button{padding:0 8px;height:32px}.ib{height:36px;min-width:36px}#bReset{font-size:12px;padding:0 8px}}
+</style>
+<header>
+  <div class="brand"><i><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8"><rect x="1.5" y="1.5" width="13" height="13" rx="1"/><path d="M1.5 8H9V14.5M9 8V1.5"/></svg></i><span class="bt">間取りエディタ</span><small>試作</small></div>
+  <div class="grp"><span>編集</span><div class="seg" id="segMode"><button data-v="room">部屋</button><button data-v="wall">壁</button></div></div>
+  <div class="grp"><span>モジュール</span><div class="seg" id="segMod"><button data-v="shaku">尺<i class="x"> 910</i></button><button data-v="meter">メーター<i class="x"> 1000</i></button></div></div>
+  <div class="grp"><span>グリッド</span><div class="seg" id="segDiv"><button data-v="1">1</button><button data-v="2">1/2</button><button data-v="3">1/3</button><button data-v="4">1/4</button></div></div>
+  <div class="grp"><span>階</span><div class="seg" id="segFl"><button data-v="1">1F</button><button data-v="2">2F</button></div></div>
+  <div class="sp"></div>
+  <button class="ib" id="bUndo" aria-label="元に戻す" title="元に戻す"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4L2.5 7.5 6 11"/><path d="M3 7.5h7.5a4.5 4.5 0 010 9H8"/></svg></button>
+  <button class="ib" id="bRedo" aria-label="やり直す" title="やり直す"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4l3.5 3.5L12 11"/><path d="M15 7.5H7.5a4.5 4.5 0 000 9H10"/></svg></button>
+  <button class="ib" id="bData">データ</button>
+  <button class="ib" id="bReset">サンプルに戻す</button>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:112px minmax(0,1fr);min-height:0}
+#pal{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:10px 8px;display:flex;flex-direction:column;gap:4px;touch-action:pan-y}
+#pal h3{font-size:11px;color:var(--sub);font-weight:600;margin:6px 4px 2px}
+.pi{display:flex;align-items:center;gap:8px;border:0;background:none;border-radius:10px;padding:6px;min-height:44px;text-align:left;font-size:12.5px;font-weight:600;touch-action:inherit}
+.pi:hover{background:var(--chip)}
+.pi b{flex:none;width:30px;height:30px;border-radius:6px;border:2px solid var(--wall);opacity:.9}
+.pi svg{flex:none;width:30px;height:30px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}#pal{order:2;flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:0;border-top:1px solid var(--line);padding:6px;touch-action:pan-x}#pal h3{writing-mode:vertical-rl;margin:0 2px}.pi{flex-direction:column;gap:2px;min-width:62px;font-size:11px;padding:4px}}
+</style>
+<main>
+  <nav id="pal" aria-label="部品"></nav>
+
+<style>
+#stage{position:relative;min-height:0;background:var(--paper);overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.gmin{stroke:var(--g1);stroke-width:1;fill:none}.gmaj{stroke:var(--g2);stroke-width:1;fill:none}.grid.dim{opacity:.3}
+.rul{fill:var(--sub);font-size:10px}
+.ghost{fill:none;stroke:var(--sub);stroke-dasharray:5 4;opacity:.55}
+.wl{stroke:var(--wall);fill:none;stroke-linecap:square}
+.rmw{stroke:var(--sub);stroke-dasharray:5 4;fill:none;opacity:.7}
+.wsel{stroke:var(--acc);fill:none;stroke-linecap:square}
+.whit{stroke:transparent;stroke-width:24;fill:none}
+.wmode .wl{stroke:color-mix(in srgb,var(--wall) 75%,var(--acc))}
+.tread{stroke:var(--wall);stroke-width:1;opacity:.55;fill:none}.arw{stroke:var(--wall);stroke-width:1.6;fill:none;stroke-linejoin:round}.arwc{fill:var(--wall)}.void{fill:var(--paper);opacity:.55}
+.off{stroke:var(--warn);stroke-width:2.5;stroke-dasharray:7 4;fill:none}
+.bdg{fill:var(--warn)}.bdt{fill:#fff;font-size:10px;font-weight:700;text-anchor:middle}
+.lg{stroke:var(--warn);opacity:.35;stroke-width:1;fill:none}.lgm{stroke:var(--warn);opacity:.75;stroke-width:1.2;fill:none}
+.fx{fill:var(--fx);stroke:var(--wall);stroke-width:1.2}.fl{fill:none;stroke:var(--wall);stroke-width:1.2}.dash{stroke-dasharray:3 3}
+.gap{fill:var(--paper);stroke:none}
+.win{fill:light-dark(#d4eaff,#1e3a57);stroke:var(--wall);stroke-width:1.2}
+#lbls{pointer-events:none}
+.lbl{fill:var(--ink);font-weight:700;text-anchor:middle;paint-order:stroke;stroke:var(--paper);stroke-width:3px;stroke-linejoin:round}
+.lba{fill:var(--sub);font-weight:500}
+.selr{fill:none;stroke:var(--acc);stroke-width:2}
+.hdl{fill:#fff;stroke:var(--acc);stroke-width:2}.hdl.on{fill:var(--acc)}.edh{fill:var(--acc);stroke:#fff;stroke-width:1.5}.hhit{fill:transparent}
+.dimt{fill:var(--acc);font-size:11px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.dimw{fill:var(--warn)}
+.zoom{position:absolute;left:26px;top:22px;display:flex;flex-direction:column;background:var(--panel);border-radius:12px;box-shadow:0 2px 10px #0002;overflow:hidden}
+.zoom button{border:0;background:none;width:44px;height:40px;font-size:18px;font-weight:600}
+.zoom button+button{border-top:1px solid var(--line)}
+.zoom #zFit{font-size:11px}
+.hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--panel);color:var(--sub);font-size:12px;padding:7px 14px;border-radius:99px;box-shadow:0 2px 10px #0001;white-space:nowrap;pointer-events:none}
+.card{position:absolute;right:12px;top:12px;width:268px;background:var(--panel);border-radius:16px;box-shadow:0 6px 24px #0003;padding:14px;display:none;gap:10px}
+.card.arm{pointer-events:none}.card{max-height:calc(100% - 24px);overflow-y:auto}
+.sel #insp,.wsel #winsp,.pedit #pinsp{display:grid}.pedit #insp{display:none!important}.tip{margin:0;font-size:12px;color:var(--sub);line-height:1.5}#iSt{display:grid;grid-template-columns:repeat(4,1fr)}#iSt button,.tseg button{padding:0 4px}#iStL{gap:8px}.stinfo{font-size:13px;color:var(--ink);font-weight:600;line-height:1.5}.stinfo small{display:block;color:var(--warn);font-weight:600;font-size:11.5px}.acts button:disabled{opacity:.4}.sel .hint,.wsel .hint{display:none}
+.card h4{margin:0;font-size:12px;color:var(--sub);font-weight:600;display:flex;justify-content:space-between}
+.card label,.fld{display:grid;gap:4px;font-size:11.5px;color:var(--sub);font-weight:600}
+.card input{height:40px;border:1px solid var(--line);background:var(--chip);border-radius:9px;padding:0 10px;font-size:16px;width:100%}
+.fld b{color:var(--ink);font-weight:600}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sw{display:flex;flex-wrap:wrap;gap:5px}
+.sw button{width:32px;height:32px;border-radius:8px;border:2px solid var(--line);padding:0}
+.sw button.on{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 30%,transparent)}
+.area{font-size:22px;font-weight:700;line-height:1.1}.area span{font-size:12px;color:var(--sub);font-weight:500;margin-left:6px}
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.acts button,.wbtn{height:40px;border:0;border-radius:9px;background:var(--chip);font-size:12.5px;font-weight:600}
+.del{color:#d6383b}
+.note{font-size:11.5px;color:var(--warn);font-weight:600;margin:0}
+#iMore{display:none}
+@media(max-width:760px){.card{left:8px;right:8px;top:auto;bottom:8px;width:auto;padding:10px 12px;gap:8px;grid-template-columns:minmax(0,1fr) auto;align-items:center;max-height:62%;overflow-y:auto}
+#insp>*{grid-column:1/-1;order:5}#insp h4,.lt{display:none}
+#insp>label:first-of-type{grid-column:1;order:1}#insp.fix>label:first-of-type{grid-column:1/-1}
+#insp .area{grid-column:2;order:2;font-size:18px;text-align:right}#insp .area span{display:block;margin:0;font-size:11px}
+#insp .acts{order:3}#iMore{display:block}
+#insp:not(.ex) .row2,#insp:not(.ex) .fld:not(.fld2),#insp:not(.ex) .note{display:none!important}
+.card input{height:38px}#insp .note{display:none!important}.sw button{width:30px;height:30px}
+body.sel #pal,body.sel footer{display:none}
+.zoom{left:20px;top:18px}.zoom button{height:38px}.hint{top:auto;bottom:10px}#winsp>*,#pinsp>*{grid-column:1/-1}}
+</style>
+  <section id="stage">
+    <svg id="cv" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="zoom"><button id="zIn" aria-label="拡大">＋</button><button id="zFit">全体</button><button id="zOut" aria-label="縮小">−</button></div>
+    <div class="hint" id="hint"></div>
+    <div id="insp" class="card">
+      <h4><span id="iType">部屋</span><span id="iMeta"></span></h4>
+      <label><span class="lt">名前</span><input id="iName" maxlength="20"></label>
+      <div class="row2"><label>幅 mm<input id="iW" type="number" inputmode="decimal" step="any"></label><label>奥行 mm<input id="iH" type="number" inputmode="decimal" step="any"></label></div>
+      <div class="fld" id="iModL">この部品のモジュール<div class="seg" id="iMod"><button data-v="">全体</button><button data-v="shaku">尺</button><button data-v="meter">メーター</button></div></div>
+      <div class="fld" id="iStL">階段の形<div class="seg" id="iSt"><button data-v="straight">直線</button><button data-v="L">L字</button><button data-v="U">折返し</button><button data-v="Z">両端廻り</button></div>
+        <div class="fld" id="t1L"><span id="t1N">曲がり部分</span><div class="seg tseg" id="iT1" data-i="0"><button data-v="0">踊り場</button><button data-v="2">2分割</button><button data-v="3">3分割</button><button data-v="4">4分割</button></div></div>
+        <div class="fld" id="t2L"><span>2つ目の曲がり</span><div class="seg tseg" id="iT2" data-i="1"><button data-v="0">踊り場</button><button data-v="2">2分割</button><button data-v="3">3分割</button><button data-v="4">4分割</button></div></div>
+        <div class="row2"><label>段数（蹴上の数）<input id="iN" type="number" inputmode="numeric" min="3" max="30"></label><label>階高 mm<input id="iFH" type="number" inputmode="numeric" step="10"></label></div>
+        <div class="stinfo" id="iStInfo"></div></div>
+      <div class="fld" id="iFlL"><span>床材：<b id="iFlN"></b></span><div class="sw" id="iFl"></div></div>
+      <div class="fld fld2" id="iFreeL">家具の配置<div class="seg" id="iFree"><button data-v="snap">吸着する</button><button data-v="free">自由に配置</button></div></div>
+      <p class="note" id="iNote"></p>
+      <div class="area" id="iArea"></div>
+      <div class="acts"><button id="aRot">回転</button><button id="aMir">反転</button><button id="aShape">形を編集</button><button id="aDup">複製</button><button id="aDel" class="del">削除</button><button id="iMore">詳細</button></div>
+    </div>
+    <div id="pinsp" class="card">
+      <h4><span>形を編集</span><span id="pMeta"></span></h4>
+      <p class="tip">辺の□をタップすると頂点を追加、□をドラッグで辺を平行移動。○をドラッグで頂点を移動、タップで選択します。</p>
+      <div class="acts"><button id="pDelV" class="del">頂点を削除</button><button id="pRect">長方形に戻す</button><button id="pDone">完了</button></div>
+    </div>
+    <div id="winsp" class="card">
+      <h4><span>壁</span><span id="wMeta"></span></h4>
+      <div class="area" id="wLen"></div>
+      <button class="wbtn" id="wAct"></button>
+    </div>
+  </section>
+</main>
+
+<style>
+#dlg{position:fixed;inset:0;background:#0007;display:none;place-items:center;padding:16px;z-index:20}
+#dlg.on{display:grid}
+#dlg .box{background:var(--panel);border-radius:18px;padding:18px;width:min(460px,100%);max-height:100%;overflow-y:auto;display:grid;gap:12px;box-shadow:0 10px 40px #0005}
+#dlg h2{margin:0;font-size:18px}
+#dlg h3{margin:4px 0 0;font-size:13px;color:var(--sub)}
+#dlg p{margin:0;font-size:12.5px;color:var(--sub);line-height:1.6}
+#dlg .r{display:flex;gap:8px;flex-wrap:wrap}
+#dlg .r>*{flex:1 1 140px}
+#dlg button,#dlg label.btn{height:44px;border:0;border-radius:10px;background:var(--chip);font-weight:600;font-size:13.5px;display:grid;place-items:center;cursor:pointer}
+#dlg .pri{background:var(--acc);color:#fff}
+#dlg textarea{width:100%;height:96px;border:1px solid var(--line);background:var(--chip);border-radius:10px;padding:8px;font:12px/1.4 ui-monospace,monospace;color:var(--ink);resize:vertical;-webkit-user-select:text;user-select:text}
+#dMsg{font-size:13px;font-weight:600;color:var(--acc);min-height:1.2em}
+#dMsg.ng{color:#d6383b}
+</style>
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dTitle"><div class="box">
+  <h2 id="dTitle">データの書き出し・読み込み</h2>
+  <p>間取りはこの端末のこのアプリの中にだけ保存されています。別の端末やインストールしたアプリへ移すときは、書き出したデータを移し先で読み込んでください。</p>
+  <h3>書き出し</h3>
+  <div class="r"><button class="pri" id="dSave">ファイルに保存</button><button id="dCopy">コピー</button></div>
+  <h3>読み込み</h3>
+  <div class="r"><label class="btn" for="dFile">ファイルを選ぶ</label><input id="dFile" type="file" accept=".json,application/json,text/plain" hidden></div>
+  <textarea id="dText" placeholder="コピーしたデータをここに貼り付け" aria-label="読み込むデータ"></textarea>
+  <div class="r"><button id="dPaste">貼り付けた内容を読み込む</button></div>
+  <p>読み込むと、いまの間取りは置き換わります（元に戻すボタンで戻せます）。</p>
+  <div id="dMsg"></div>
+  <div class="r"><button id="dClose">閉じる</button></div>
+</div></div>
+
+<style>
+footer{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 14px;background:var(--panel);border-top:1px solid var(--line);font-size:12.5px;color:var(--sub)}
+footer b{color:var(--ink);font-size:14px}
+footer .tm{display:flex;align-items:center;gap:6px}
+footer .seg{padding:2px}footer .seg button{height:28px;padding:0 9px;font-size:12px}
+footer em{font-style:normal;margin-left:auto;font-size:11.5px}
+@media(max-width:760px){footer{padding:5px 10px;gap:4px 12px;font-size:11.5px}footer em{display:none}}
+</style>
+<footer><span id="fFloor"></span><span id="fAll"></span><span id="fGrid"></span><span class="tm">帖の計算<span class="seg" id="segTm"><button data-v="grid">マス基準</button><button data-v="re">1.62㎡</button></span></span><em>最初に表示される間取りはサンプルです</em></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const svg=$('#cv'),stage=$('#stage');
+const MODS={shaku:910,meter:1000},MN={shaku:'尺',meter:'メーター'};
+const ROOMS=[['ldk','LDK','#f0b25e',6,4],['yo','洋室','#7fa9e6',3,4],['wa','和室','#93c46e',3,4],['bath','浴室','#5fbcd3',2,2],['sen','洗面所','#86d0dc',2,2],['wc','トイレ','#ad9be0',1,2],['gen','玄関','#c8b394',2,2],['ro','廊下','#d8c9ae',4,1],['kai','階段','#c29a6b',1,4],['kaiw','廻り階段','#c29a6b',2,2],['sh','収納','#b5b9c2',1,2],['wic','WIC','#a9aebb',2,2],['bal','バルコニー','#9fb3a8',4,1]];
+const FIX=[['kit','キッチン',2550,650],['counter','カウンター',1800,450],['tbl','ダイニング',1400,1500],['sofa','ソファ',1800,800],['bed','ベッド',1000,2000],['tub','浴槽',1600,800],['toilet','便器',450,750],['vanity','洗面台',750,550],['wash','洗濯機',640,640],['fridge','冷蔵庫',700,700],['hoshi','物干し',1800,200],['door','開き戸',780,780],['slide','引違い戸',1640,120],['slide1','片引戸',1640,120],['pocket','引込戸',1640,120],['win','窓',1690,120]];
+const MATS={color:['色分け'],oak:['フローリング（ナチュラル）','#dcbd8f','#b38c5a'],walnut:['フローリング（ダーク）','#8c6446','#5f412b'],white:['フローリング（ホワイト）','#ede7dc','#c7bca8'],tatami:['畳','#cdd394','#55643a'],tile:['タイル','#ebe9e4','#b3aea4'],stone:['石目タイル','#b5b0a8','#87827a'],cf:['クッションフロア','#e3ebee','#bfcdd3'],carpet:['カーペット','#a8b3c4','#8692a6']};
+const DEFM={ldk:'oak',yo:'oak',wa:'tatami',bath:'tile',sen:'cf',wc:'cf',gen:'stone',ro:'oak',kai:'oak',kaiw:'oak',sh:'oak',wic:'oak',bal:'stone'};
+const ATT={win:1,slide:1,slide1:1,pocket:1,door:1};
+const isSt=r=>r.k=='kai'||r.k=='kaiw';
+const SHP={straight:'直線',L:'L字',winder:'廻り',U:'折返し',Z:'両端廻り'};
+const shp=r=>{const v=r.ss||(r.k=='kaiw'?'winder':'straight');return v=='winder'?'L':v;};
+const wnOf=(r,i)=>r.wn&&r.wn[i]!=null?r.wn[i]:(r.ss=='winder'||(!r.ss&&r.k=='kaiw')||shp(r)=='Z')?3:0;
+const KEY='madori-proto-v1';
+let st,uid=1,sel=null,selW=null,view=null,undo=[],redo=[],segsNow=[];
+
+function sample(){
+  uid=1;const U=910,it=[];
+  const R=(f,k,x,y,w,h,name,mod)=>{const r=ROOMS.find(a=>a[0]==k);it.push({id:uid++,t:'room',k,f,name:name||r[1],c:r[2],x:x*U,y:y*U,w:w*U,h:h*U,mod:mod||null});};
+  const F=(f,k,x,y,rot=0,wall=false)=>{const a=FIX.find(q=>q[0]==k);const sw=rot%180;it.push({id:uid++,t:'fix',k,f,name:a[1],x,y,w:sw?a[3]:a[2],h:sw?a[2]:a[3],rot,wall});};
+  R(1,'ldk',0,0,6,4);R(1,'wa',6,0,3,4);R(1,'gen',0,4,2,3);R(1,'ro',2,4,5,1);R(1,'sen',2,5,2,2);R(1,'bath',4,5,2,2);R(1,'wc',6,5,1,2);
+  it.push({id:uid++,t:'room',k:'kai',f:1,name:'階段',c:'#c29a6b',x:7*U,y:4*U,w:2000,h:3000,mod:'meter',ss:'winder',rot:0,mir:true});
+  F(1,'kit',455,0);F(1,'fridge',3100,0);F(1,'tbl',900,1150);F(1,'sofa',3300,2700);F(1,'win',1795,-60,0,true);F(1,'win',6825,-60,0,true);F(1,'win',-60,1820-845,90,true);F(1,'slide',2910,3580,0,true);
+  F(1,'wash',2900,4650);F(1,'tub',3750,4650);F(1,'toilet',5690,4700);F(1,'door',1820,3705,90,true);
+  R(2,'yo',0,0,5,4,'主寝室');R(2,'yo',5,0,4,4,'子ども部屋');R(2,'ro',0,4,7,1);R(2,'wc',0,5,1,2);R(2,'wic',1,5,2,2);R(2,'yo',3,5,4,2,'書斎');R(2,'bal',0,-1.5,9,1.5);
+  it.push({id:uid++,t:'room',k:'kai',f:2,name:'階段',c:'#c29a6b',x:7*U,y:4*U,w:2000,h:3000,mod:'meter',ss:'winder',rot:180,mir:true});
+  F(2,'bed',900,700);F(2,'bed',2300,700);F(2,'bed',6200,800);F(2,'slide',1430,-60,0,true);F(2,'slide',5760,-60,0,true);
+  return {mod:'shaku',div:2,floor:1,tm:'grid',mode:'room',rm:[],items:it};
+}
+
+const step=()=>MODS[st.mod]/st.div;
+const istep=it=>it.mod?MODS[it.mod]/st.div:step();
+const snap=(v,s)=>Math.round(v/s)*s;
+const fmt=v=>(Math.round(v*10)/10).toLocaleString('ja-JP');
+const get=id=>st.items.find(i=>i.id===id);
+const flo=()=>st.items.filter(i=>i.f===st.floor);
+const isOff=it=>it.t=='room'&&it.mod&&it.mod!==st.mod;
+const mat=r=>r.fl||DEFM[r.k]||'color';
+const tUnit=()=>st.tm=='grid'?2*MODS[st.mod]**2/1e6:1.62;
+const X=v=>view.tx+v*view.s,Y=v=>view.ty+v*view.s;
+const clampS=s=>Math.min(.6,Math.max(.012,s));
+const poly=r=>r.pts||(isSt(r)&&stairPoly(r))||[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]];
+const areaOf=r=>{const p=poly(r);if(p.length==4&&!r.pts)return r.w*r.h/1e6;let a=0;for(let i=0;i<p.length;i++){const[x1,y1]=p[i],[x2,y2]=p[(i+1)%p.length];a+=x1*y2-x2*y1;}return Math.abs(a)/2e6;};
+function bbox(r){if(!r.pts)return;const xs=r.pts.map(q=>q[0]),ys=r.pts.map(q=>q[1]);r.x=Math.min(...xs);r.y=Math.min(...ys);r.w=Math.max(...xs)-r.x;r.h=Math.max(...ys)-r.y;}
+function setPos(r,x,y){if(r.pts){const dx=x-r.x,dy=y-r.y;r.pts=r.pts.map(([a,b])=>[a+dx,b+dy]);}r.x=x;r.y=y;}
+const pathOf=r=>'M'+poly(r).map(([a,b])=>`${X(a)} ${Y(b)}`).join('L')+'Z';
+function inPoly(x,y,p){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[xi,yi]=p[i],[xj,yj]=p[j];if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;}return c;}
+function dSeg(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((x-a[0])*dx+(y-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);}
+function labelPt(r){const p=poly(r);if(p.length==4&&!r.pts)return[r.x+r.w/2,r.y+r.h/2,Math.min(r.w,r.h)/2];let best=null,bd=-1;
+  for(let i=1;i<16;i++)for(let j=1;j<16;j++){const x=r.x+r.w*i/16,y=r.y+r.h*j/16;if(!inPoly(x,y,p))continue;let m=Infinity;for(let k=0;k<p.length;k++)m=Math.min(m,dSeg(x,y,p[k],p[(k+1)%p.length]));if(m>bd+1){bd=m;best=[x,y,m];}}
+  return best||[r.x+r.w/2,r.y+r.h/2,Math.min(r.w,r.h)/2];}
+const isRect=P=>P.length===4&&P.every((a,i)=>{const b=P[(i+1)%4];return Math.abs(a[0]-b[0])<.5||Math.abs(a[1]-b[1])<.5;});
+let edit=false,selV=null;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function sym(k,w,h,t=0){
+  const x=-w/2,y=-h/2;
+  const R=(a,b,c,d,cl='fx',rx=0)=>`<rect class="${cl}" x="${a}" y="${b}" width="${Math.max(0,c)}" height="${Math.max(0,d)}" rx="${rx}"/>`;
+  const C=(a,b,r,cl='fx')=>`<circle class="${cl}" cx="${a}" cy="${b}" r="${Math.max(0,r)}"/>`;
+  switch(k){
+    case'kit':return R(x,y,w,h)+R(x+w*.06,y+h*.2,w*.22,h*.6,'fl',3)+C(x+w*.7,0,h*.17,'fl')+C(x+w*.86,0,h*.17,'fl');
+    case'tbl':return R(x+w*.08,y+h*.3,w*.84,h*.4,'fx',2)+[.27,.73].map(q=>R(x+w*q-w*.13,y+h*.04,w*.26,h*.2,'fx',3)+R(x+w*q-w*.13,y+h*.76,w*.26,h*.2,'fx',3)).join('');
+    case'sofa':return R(x,y,w,h,'fx',4)+R(x+w*.1,y+h*.32,w*.8,h*.6,'fl',3);
+    case'bed':return R(x,y,w,h,'fx',3)+R(x+w*.12,y+h*.04,w*.76,h*.14,'fl',3)+`<path class="fl" d="M${x} ${y+h*.3}H${x+w}"/>`;
+    case'tub':return R(x,y,w,h,'fx',4)+R(x+w*.06,y+h*.12,w*.88,h*.76,'fl',h*.3);
+    case'toilet':return R(x+w*.1,y,w*.8,h*.28,'fx',2)+`<ellipse class="fx" cx="0" cy="${y+h*.62}" rx="${w*.42}" ry="${h*.36}"/>`;
+    case'wash':return R(x,y,w,h,'fx',3)+C(0,0,Math.min(w,h)*.32,'fl');
+    case'fridge':return R(x,y,w,h,'fx',2)+`<path class="fl" d="M${x} ${y+h*.22}H${x+w}M${x+w*.75} ${y+h*.4}v${h*.3}"/>`;
+    case'door':return (t?R(x+1,y+h-t/2,w-2,t,'gap'):'')+`<path class="fl" style="stroke-width:2" d="M${x} ${y+h}V${y}"/><path class="fl dash" d="M${x} ${y}A${w} ${h} 0 0 1 ${x+w} ${y+h}"/>`;
+    case'slide':return (t?R(x,y-Math.max(0,(t-h)/2),w,Math.max(h,t),'gap'):'')+R(x,y,w*.55,h*.5)+R(x+w*.45,y+h*.5,w*.55,h*.5);
+    case'slide1':return (t?R(x,y-Math.max(0,(t-h)/2),w/2,Math.max(h,t),'gap'):'')+R(x,y,w*.52,h*.5)+R(x+w*.48,y,w*.52,h*.5,'fl dash');
+    case'pocket':return (t?R(x,y-Math.max(0,(t-h)/2),w/2,Math.max(h,t),'gap'):'')+R(x+w/2,y+h*.15,w/2,h*.7,'fl dash')+R(x+w*.3,y+h*.3,w*.62,h*.4);
+    case'vanity':return R(x,y,w,h,'fx',2)+`<ellipse class="fl" cx="0" cy="${y+h*.58}" rx="${w*.3}" ry="${h*.27}"/>`+C(0,y+h*.16,Math.max(1,Math.min(w,h)*.05),'fl')+`<path class="fl" d="M0 ${y+h*.16}V${y+h*.4}"/>`;
+    case'counter':return R(x,y,w,h,'fx',2)+`<path class="fl" d="M${x} ${y+h*.78}H${x+w}"/>`;
+    case'hoshi':{const q=Math.max(3,Math.min(h*.8,w*.06));return `<path class="fl dash" style="stroke-width:2" d="M${x+w*.04} 0H${x+w*.96}"/>`+R(x+w*.1-q/2,-q/2,q,q)+R(x+w*.9-q/2,-q/2,q,q);}
+    case'win':return R(x,y-Math.max(0,(t-h)/2),w,Math.max(h,t),'win')+`<path class="fl" d="M${x} 0H${x+w}"/>`;
+  }
+  return R(x,y,w,h);
+}
+
+function sgeo(sh,w,h,wn,N){
+  const x0=-w/2,y0=-h/2,x1=w/2,y1=h/2,R=[],Tn=[],B=[];let A;const C=Math.cos,S=Math.sin;
+  const run=(a,b,c,d,dir)=>R.push({x0:a,y0:b,x1:c,y1:d,dir,len:dir=='r'?c-a:d-b});
+  const turn=(a,b,c,d,P,f,k)=>Tn.push({x0:a,y0:b,x1:c,y1:d,P,f,k});
+  if(sh=='L'){const T=Math.min(w,h)/2;run(x0,y0+T,x0+T,y1,'u');turn(x0,y0,x0+T,y0+T,[x0+T,y0+T],p=>[-C(p),-S(p)],wn[0]);run(x0+T,y0,x1,y0+T,'r');
+    B.push([x0,y0+T,x0+T,y0+T],[x0+T,y0,x0+T,y0+T]);A=[[x0+T/2,y1],[x0+T/2,y0+T/2],[x1,y0+T/2]];}
+  else if(sh=='U'){const T=w/2,L=Math.min(T,h/2);run(x0,y0+L,x0+T,y1,'u');turn(x0,y0,x0+T,y0+L,[x0+T,y0+L],p=>[-C(p),-S(p)],wn[0]);turn(x0+T,y0,x1,y0+L,[x0+T,y0+L],p=>[S(p),-C(p)],wn[1]);run(x0+T,y0+L,x1,y1,'d');
+    B.push([x0,y0+L,x1,y0+L],[x0+T,y0+L,x0+T,y1]);if(wn[0]||wn[1])B.push([x0+T,y0,x0+T,y0+L]);A=[[x0+T/2,y1],[x0+T/2,y0+L/2],[x1-T/2,y0+L/2],[x1-T/2,y1]];}
+  else if(sh=='Z'){const T=Math.min(w,h/2);turn(x0,y1-T,x1,y1,[x0,y1-T],p=>[S(p),C(p)],wn[0]);run(x0,y0+T,x1,y1-T,'u');turn(x0,y0,x1,y0+T,[x0,y0+T],p=>[C(p),-S(p)],wn[1]);
+    B.push([x0,y1-T,x1,y1-T],[x0,y0+T,x1,y0+T]);A=[[x0,y1-T/2],[0,y1-T/2],[0,y0+T/2],[x0,y0+T/2]];}
+  else{run(x0,y0,x1,y1,'u');A=[[0,y1],[0,y0]];}
+  const used=sh=='U'&&!wn[0]&&!wn[1]?1:Tn.reduce((a,t)=>a+(t.k||1),0),Sn=Math.max(R.length,N-1-used),tot=R.reduce((a,q)=>a+q.len,0);
+  let left=Sn;R.forEach((q,i)=>{q.n=i==R.length-1?Math.max(1,left):Math.max(1,Math.round(Sn*q.len/tot));left-=q.n;q.d=q.len/q.n;});
+  return{R,Tn,B,A,used,Sn,short:N-1-used<R.length};
+}
+const sdim=r=>{const sw=(r.rot||0)%180;return[sw?r.h:r.w,sw?r.w:r.h];};
+const sgeoOf=r=>{const[w,h]=sdim(r);return sgeo(shp(r),w,h,[wnOf(r,0),wnOf(r,1)],r.n||14);};
+function stairSvg(r,s){
+  const G=sgeoOf(r);let t='';
+  for(const q of G.R){if(q.d*s<2.5)continue;for(let i=1;i<q.n;i++){const f=i/q.n;
+    if(q.dir=='u'){const y=(q.y1-f*q.len)*s;t+=`M${q.x0*s} ${y}H${q.x1*s}`;}else if(q.dir=='d'){const y=(q.y0+f*q.len)*s;t+=`M${q.x0*s} ${y}H${q.x1*s}`;}else{const x=(q.x0+f*q.len)*s;t+=`M${x} ${q.y0*s}V${q.y1*s}`;}}}
+  for(const q of G.Tn){for(let j=1;j<q.k;j++){const[dx,dy]=q.f(j/q.k*Math.PI/2),P=q.P;let tt=Infinity;
+    if(dx>1e-9)tt=Math.min(tt,(q.x1-P[0])/dx);if(dx<-1e-9)tt=Math.min(tt,(q.x0-P[0])/dx);if(dy>1e-9)tt=Math.min(tt,(q.y1-P[1])/dy);if(dy<-1e-9)tt=Math.min(tt,(q.y0-P[1])/dy);
+    t+=`M${P[0]*s} ${P[1]*s}L${(P[0]+dx*tt)*s} ${(P[1]+dy*tt)*s}`;}}
+  for(const b of G.B)t+=`M${b[0]*s} ${b[1]*s}L${b[2]*s} ${b[3]*s}`;
+  const pts=G.A.map(q=>[q[0]*s,q[1]*s]),mv=(a,b,d)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[a[0]+(b[0]-a[0])/L*d,a[1]+(b[1]-a[1])/L*d];};
+  pts[0]=mv(pts[0],pts[1],5);const n=pts.length-1;pts[n]=mv(pts[n],pts[n-1],7);
+  const[ax,ay]=pts[n],[bx,by]=pts[n-1],an=Math.atan2(ay-by,ax-bx),hd=7;
+  const head=`M${ax-hd*Math.cos(an-.5)} ${ay-hd*Math.sin(an-.5)}L${ax} ${ay}L${ax-hd*Math.cos(an+.5)} ${ay-hd*Math.sin(an+.5)}`;
+  return `<path class="tread" d="${t}"/><path class="arw" d="M${pts.map(q=>q.join(' ')).join('L')}${head}"/><circle class="arwc" cx="${pts[0][0]}" cy="${pts[0][1]}" r="3"/>`;
+}
+function stairPoly(r){if(shp(r)!=='L')return null;const[lw,lh]=sdim(r),T=Math.min(lw,lh)/2,x0=-lw/2,y0=-lh/2,x1=lw/2,y1=lh/2,a=(r.rot||0)*Math.PI/180,c=Math.cos(a),sn=Math.sin(a),cx=r.x+r.w/2,cy=r.y+r.h/2;
+  const Q=[[x0,y0],[x1,y0],[x1,y0+T],[x0+T,y0+T],[x0+T,y1],[x0,y1]].map(([x,y])=>{if(r.mir)x=-x;return[Math.round((cx+x*c-y*sn)*10)/10,Math.round((cy+x*sn+y*c)*10)/10];});return r.mir?Q.reverse():Q;}
+function pat(m){
+  const s=view.s,[,b,l]=MATS[m],T=`id="m-${m}" patternUnits="userSpaceOnUse" patternTransform="translate(${view.tx} ${view.ty})"`;
+  const P=(w,h,body)=>`<pattern ${T} width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${b}"/>${body}</pattern>`;
+  const ln=(d,sw=.8)=>`<path d="${d}" stroke="${l}" stroke-width="${sw}" fill="none"/>`;
+  if(m=='oak'||m=='walnut'||m=='white'){const w=1820*s,h=300*s;return P(w,h,h<6?'':ln(`M0 ${h/2}H${w}M0 ${h}H${w}M0 0V${h/2}M${w/2} ${h/2}V${h}`));}
+  if(m=='tatami'){const p=1820*s;return P(p,p,ln(`M0 0H${p}M0 0V${p}M${p/2} 0V${p}`,Math.min(3,Math.max(.8,30*s))));}
+  if(m=='tile'){const p=300*s;return P(p,p,p<5?'':ln(`M0 0H${p}M0 0V${p}`));}
+  if(m=='stone'||m=='cf'){const p=450*s;return P(p,p,p<5?'':ln(`M0 0H${p}M0 0V${p}`));}
+  if(m=='carpet'){const p=80*s;return P(p,p,p<4?'':`<circle cx="${p/2}" cy="${p/2}" r="${p*.16}" fill="${l}"/>`);}
+  return '';
+}
+
+function wallSegs(f){
+  const rs=st.items.filter(i=>i.f===f&&i.t=='room'),q=v=>Math.round(v*10)/10,out=[],E=[];
+  for(const r of rs){const p=poly(r);for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];if(Math.hypot(b[0]-a[0],b[1]-a[1])>=.5)E.push([a,b]);}}
+  const dseen=new Set();
+  for(const[a,b]of E)if(Math.abs(a[0]-b[0])>=.5&&Math.abs(a[1]-b[1])>=.5){const k=[q(a[0]),q(a[1]),q(b[0]),q(b[1])],k2=k.join()<[k[2],k[3],k[0],k[1]].join()?k.join():[k[2],k[3],k[0],k[1]].join();if(dseen.has(k2))continue;dseen.add(k2);out.push({o:'d',p1:[...a],p2:[...b]});}
+  for(const o of['h','v']){
+    const ax=o=='h'?1:0,al=1-ax,lines=new Map();
+    for(const[a,b]of E)if(Math.abs(a[ax]-b[ax])<.5){const k=q(a[ax]);if(!lines.has(k))lines.set(k,[]);lines.get(k).push([Math.min(a[al],b[al]),Math.max(a[al],b[al])]);}
+    for(const[c,iv]of lines){
+      iv.sort((u,v)=>u[0]-v[0]);const mg=[];for(const v of iv){const l=mg[mg.length-1];if(l&&v[0]<=l[1]+.5)l[1]=Math.max(l[1],v[1]);else mg.push([...v]);}
+      const bp=new Set();
+      for(const[a,b]of E){if(Math.abs(a[ax]-b[ax])<.5){if(Math.abs(a[ax]-c)<.5){bp.add(q(a[al]));bp.add(q(b[al]));}continue;}
+        if((a[ax]-c)*(b[ax]-c)<=.01){const t=(c-a[ax])/(b[ax]-a[ax]);bp.add(q(a[al]+t*(b[al]-a[al])));}}
+      const B=[...bp].sort((u,v)=>u-v);
+      for(const[a,b]of mg){let p=a;for(const x of B)if(x>p+.5&&x<b-.5){out.push({o,c,a:p,b:x,L:[a,b]});p=x;}out.push({o,c,a:p,b,L:[a,b]});}
+    }
+  }
+  return out;
+}
+const n2=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.5;
+const sameD=(r,g)=>(n2(r.p1,g.p1)&&n2(r.p2,g.p2))||(n2(r.p1,g.p2)&&n2(r.p2,g.p1));
+const isRm=(g,f)=>st.rm.some(r=>r.f===f&&r.o===g.o&&(g.o=='d'?sameD(r,g):Math.abs(r.c-g.c)<.5&&r.a<=g.a+.5&&r.b>=g.b-.5));
+const segD=g=>g.o=='d'?`M${X(g.p1[0])} ${Y(g.p1[1])}L${X(g.p2[0])} ${Y(g.p2[1])}`:g.o=='h'?`M${X(g.a)} ${Y(g.c)}H${X(g.b)}`:`M${X(g.c)} ${Y(g.a)}V${Y(g.b)}`;
+const segLen=g=>g.o=='d'?Math.hypot(g.p2[0]-g.p1[0],g.p2[1]-g.p1[1]):g.b-g.a;
+
+function draw(){
+  if(!view)return;
+  {const q=get(sel);if(edit&&(!q||!q.pts||st.mode=='wall')){edit=false;selV=null;}}
+  const W=svg.clientWidth,H=svg.clientHeight,s=view.s,g=step(),M=MODS[st.mod],d=st.div,wm=st.mode=='wall';
+  const cur=flo(),rooms=cur.filter(i=>i.t=='room'),fixes=cur.filter(i=>i.t=='fix'),si=wm?null:get(sel);
+  const dimG=si&&isOff(si);
+  svg.classList.toggle('wmode',wm);
+  let o='',mi='',ma='',ru='';
+  const used=new Set(rooms.map(mat));used.delete('color');
+  o+=`<defs>${[...used].map(pat).join('')}</defs>`;
+  const showMinor=g*s>=5,showRul=M*s>=26;
+  for(let i=Math.floor(-view.tx/s/g);i<=Math.ceil((W-view.tx)/s/g);i++){const p=X(i*g).toFixed(1);if(i%d===0){ma+=`M${p} 0V${H}`;if(showRul)ru+=`<text class="rul" x="${+p+3}" y="11">${i/d}</text>`;}else if(showMinor)mi+=`M${p} 0V${H}`;}
+  for(let i=Math.floor(-view.ty/s/g);i<=Math.ceil((H-view.ty)/s/g);i++){const p=Y(i*g).toFixed(1);if(i%d===0){ma+=`M0 ${p}H${W}`;if(showRul)ru+=`<text class="rul" x="3" y="${+p-3}">${i/d}</text>`;}else if(showMinor)mi+=`M0 ${p}H${W}`;}
+  o+=`<g class="grid${dimG?' dim':''}"><path class="gmin" d="${mi}"/><path class="gmaj" d="${ma}"/>${ru}</g>`;
+  if(st.floor===2)o+=st.items.filter(i=>i.f===1&&i.t=='room').map(r=>`<path class="ghost" d="${pathOf(r)}"/>`).join('');
+  const ww=Math.min(7,Math.max(1.5,105*s));
+  const on=v=>Math.abs(v/g-Math.round(v/g))<1e-3;
+  let marks='';
+  for(const r of rooms){
+    const px=X(r.x),py=Y(r.y),pw=r.w*s,ph=r.h*s,m=mat(r);
+    o+=`<g data-id="${r.id}"><path d="${pathOf(r)}" fill="${m=='color'?r.c:`url(#m-${m})`}" fill-opacity="${m=='color'?.42:.62}"/>`;
+    if(isSt(r)){const rot=r.rot||0,sw=rot%180;o+=`<g transform="translate(${px+pw/2} ${py+ph/2}) rotate(${rot}) scale(${r.mir?-1:1} 1)">${stairSvg(r,s)}</g>`;}
+    o+='</g>';
+    let e='';const P=poly(r);for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];if(Math.abs(a[1]-b[1])<.5&&Math.abs(a[0]-b[0])>.5&&!on(a[1]))e+=`M${X(a[0])} ${Y(a[1])}H${X(b[0])}`;else if(Math.abs(a[0]-b[0])<.5&&Math.abs(a[1]-b[1])>.5&&!on(a[0]))e+=`M${X(a[0])} ${Y(a[1])}V${Y(b[1])}`;}
+    if(e)marks+=`<path class="off" d="${e}"/>`;
+    if(isOff(r))marks+=`<rect class="bdg" x="${px+5}" y="${py+5}" width="18" height="16" rx="4"/><text class="bdt" x="${px+14}" y="${py+17}">${r.mod=='meter'?'M':'尺'}</text>`;
+  }
+  segsNow=wallSegs(st.floor);
+  let wp='',rp='',hit='';
+  segsNow.forEach((q,i)=>{const p=segD(q);if(isRm(q,st.floor))rp+=p;else wp+=p;if(wm)hit+=`<path class="whit" data-w="${i}" d="${p}"/>`;});
+  o+=`<path class="wl" stroke-width="${ww}" d="${wp}"/>`;
+  if(wm&&rp)o+=`<path class="rmw" stroke-width="2" d="${rp}"/>`;
+  o+=marks;
+  if(dimG){const ig=istep(si),IM=MODS[si.mod],xa=si.x-2*IM,xb=si.x+si.w+2*IM,ya=si.y-2*IM,yb=si.y+si.h+2*IM;let a='',b='';
+    for(let k=Math.ceil((xa-si.x)/ig);si.x+k*ig<=xb;k++){const p=X(si.x+k*ig),q=`M${p} ${Y(ya)}V${Y(yb)}`;k%d===0?b+=q:a+=q;}
+    for(let k=Math.ceil((ya-si.y)/ig);si.y+k*ig<=yb;k++){const p=Y(si.y+k*ig),q=`M${X(xa)} ${p}H${X(xb)}`;k%d===0?b+=q:a+=q;}
+    o+=`<path class="lg" d="${a}"/><path class="lgm" d="${b}"/>`;}
+  for(const f of fixes){const rot=f.rot||0,sw=rot%180,lw=(sw?f.h:f.w)*s,lh=(sw?f.w:f.h)*s;
+    o+=`<g data-id="${f.id}" transform="translate(${X(f.x+f.w/2)} ${Y(f.y+f.h/2)}) rotate(${rot})"><rect x="${-lw/2}" y="${-lh/2}" width="${lw}" height="${lh}" fill="transparent"/>${sym(f.k,lw,lh,f.wall?ww+2:0)}</g>`;}
+  let lb='';const tu=tUnit();
+  for(const r of rooms){const[lx,ly,rad]=labelPt(r),pr=rad*s;if(pr<11)continue;const ph=pr*2,fs=Math.min(15,Math.max(10,pr/3)),cx=X(lx),cy=Y(ly);
+    lb+=`<text class="lbl" x="${cx}" y="${cy-1}" font-size="${fs}">${esc(r.name)}</text>`;if(ph>fs*2.6)lb+=`<text class="lbl lba" x="${cx}" y="${cy+fs}" font-size="${fs*.82}">${(areaOf(r)/tu).toFixed(1)}帖</text>`;}
+  o+=`<g id="lbls">${lb}</g>`;
+  if(wm){o+=hit;if(selW)o+=`<path class="wsel" stroke-width="${Math.max(ww+3,5)}" d="${segD(selW)}"/>`;}
+  if(si&&edit&&si.pts){const P=si.pts;o+=`<path class="selr" d="${pathOf(si)}"/>`;
+    P.forEach((a,i)=>{const b=P[(i+1)%P.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<1)return;const mx=X((a[0]+b[0])/2),my=Y((a[1]+b[1])/2);
+      if(L*s>70){const nx=(b[1]-a[1])/L,ny=-(b[0]-a[0])/L;o+=`<text class="dimt${isOff(si)?' dimw':''}" x="${mx+nx*16}" y="${my+ny*16+4}">${fmt(L)}</text>`;}
+      o+=`<g data-ed="${i}"><circle class="hhit" cx="${mx}" cy="${my}" r="16"/><rect class="edh" x="${mx-6}" y="${my-6}" width="12" height="12" rx="2"/></g>`;});
+    P.forEach((a,i)=>{o+=`<g data-vx="${i}"><circle class="hhit" cx="${X(a[0])}" cy="${Y(a[1])}" r="18"/><circle class="hdl${i===selV?' on':''}" cx="${X(a[0])}" cy="${Y(a[1])}" r="7"/></g>`;});}
+  else if(si){const px=X(si.x),py=Y(si.y),pw=si.w*s,ph=si.h*s,wc=isOff(si)?' dimw':'';
+    o+=`<rect class="selr" x="${px-2}" y="${py-2}" width="${pw+4}" height="${ph+4}"/>`;
+    o+=`<text class="dimt${wc}" x="${px+pw/2}" y="${py-10}">${fmt(si.w)}</text><text class="dimt${wc}" transform="translate(${px-10} ${py+ph/2}) rotate(-90)">${fmt(si.h)}</text>`;
+    const hs=si.pts?[]:si.t=='room'?['nw','n','ne','e','se','s','sw','w']:ATT[si.k]?[]:['nw','ne','se','sw'];
+    for(const h of hs){const hx=h.includes('w')?px:h.includes('e')?px+pw:px+pw/2,hy=h.includes('n')?py:h.includes('s')?py+ph:py+ph/2;
+      o+=`<g data-h="${h}"><circle class="hhit" cx="${hx}" cy="${hy}" r="18"/><circle class="hdl" cx="${hx}" cy="${hy}" r="6.5"/></g>`;}}
+  svg.innerHTML=o;
+}
+
+const iFl=$('#iFl');
+iFl.innerHTML=Object.entries(MATS).map(([k,v])=>`<button data-v="${k}" title="${v[0]}" aria-label="${v[0]}" style="background:${k=='color'?'linear-gradient(135deg,#f0b25e 50%,#7fa9e6 50%)':k=='tatami'?`linear-gradient(90deg,${v[1]} 46%,${v[2]} 46% 54%,${v[1]} 54%)`:k.match(/oak|walnut|white/)?`repeating-linear-gradient(0deg,${v[1]} 0 7px,${v[2]} 7px 8px)`:v[1]}"></button>`).join('');
+
+function ui(){
+  for(const[id,v]of[['#segMod',st.mod],['#segDiv',String(st.div)],['#segFl',String(st.floor)],['#segTm',st.tm],['#segMode',st.mode]])$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  $('#bUndo').disabled=!undo.length;$('#bRedo').disabled=!redo.length;
+  const wm=st.mode=='wall',si=wm?null:get(sel);
+  stage.classList.toggle('sel',!!si);stage.classList.toggle('pedit',!!si&&edit);document.body.classList.toggle('sel',!!si);stage.classList.toggle('wsel',wm&&!!selW);
+  $('#hint').textContent=wm?'壁をタップして選択／点線は削除した壁です':'タップで選択→選択中の部品だけドラッグで動きます／それ以外のドラッグは画面移動';
+  if(si){
+    const room=si.t=='room';
+    $('#insp').classList.toggle('fix',!room);
+    $('#iType').textContent=room?'部屋':'設備・建具';
+    $('#iMeta').textContent=room?`${si.f}F`:`${si.f}F・${si.rot||0}°${si.wall?'・壁に配置':''}`;
+    if(document.activeElement!==$('#iName'))$('#iName').value=si.name;
+    if(document.activeElement!==$('#iW'))$('#iW').value=Math.round(si.w*10)/10;
+    if(document.activeElement!==$('#iH'))$('#iH').value=Math.round(si.h*10)/10;
+    $('#iModL').style.display=$('#iFlL').style.display=room?'':'none';
+    const stv=room&&isSt(si);$('#iStL').style.display=$('#aMir').style.display=stv?'':'none';$('#aShape').style.display=room&&!stv?'':'none';
+    $('#iFreeL').style.display=!room&&!ATT[si.k]?'':'none';$('#iFree').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===(st.free?'free':'snap')));
+    if(edit&&si.pts){$('#pMeta').textContent=`${(areaOf(si)/tUnit()).toFixed(1)}帖・頂点${si.pts.length}`;$('#pDelV').disabled=selV==null||si.pts.length<=3;}
+    if(stv){const sh=shp(si);$('#iSt').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===sh));
+      $('#t1L').style.display=sh=='straight'?'none':'';$('#t2L').style.display=sh=='U'||sh=='Z'?'':'none';$('#t1N').textContent=sh=='L'?'曲がり部分':'1つ目の曲がり（上り口側）';
+      for(const[id,i]of[['#iT1',0],['#iT2',1]])$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===wnOf(si,i)));
+      if(document.activeElement!==$('#iN'))$('#iN').value=si.n||14;if(document.activeElement!==$('#iFH'))$('#iFH').value=st.fh||2900;
+      const G=sgeoOf(si),N=si.n||14,rr=(st.fh||2900)/N,ds=G.R.map(q=>q.d),d0=Math.min(...ds),d1=Math.max(...ds);
+      const ng=rr>230||d0<150||G.short;
+      const ri=v=>Math.round(v).toLocaleString('ja-JP');$('#iStInfo').innerHTML=`蹴上 ${ri(rr)}mm ／ 踏み面 ${Math.abs(d1-d0)<1?ri(d0):ri(d0)+'〜'+ri(d1)}mm<span style="color:var(--sub);font-weight:500">（直線部・踏み面${N-1}段）</span>`+(G.short?'<small>段数が足りません。段数を増やすか、曲がり部分の分割を減らしてください</small>':ng?'<small>住宅の階段の基準（蹴上230mm以下・踏み面150mm以上）を満たしていません</small>':'');}
+    
+    $('#iMod').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===(si.mod||'')));
+    if(room){const m=mat(si);$('#iFlN').textContent=MATS[m][0];iFl.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===m));}
+    const a=areaOf(si);
+    $('#iArea').innerHTML=room?`${(a/tUnit()).toFixed(1)}帖<span>${a.toFixed(2)}㎡・${(a*.3025).toFixed(2)}坪</span>`:'';
+    $('#iNote').textContent=isOff(si)?`${MN[si.mod]}モジュール（${fmt(istep(si))}mm刻み）で伸縮します`:'';
+    $('#iNote').style.display=isOff(si)?'':'none';
+  }
+  if(wm&&selW){const r=isRm(selW,st.floor);$('#wLen').innerHTML=`${fmt(segLen(selW))}<span>mm</span>`;$('#wMeta').textContent=`${st.floor}F${r?'・削除済み':''}`;
+    $('#wAct').textContent=r?'壁を元に戻す':'この壁を削除';$('#wAct').classList.toggle('del',!r);}
+  const area=f=>st.items.filter(i=>i.f===f&&i.t=='room'&&i.k!=='bal').reduce((a,i)=>a+areaOf(i),0);
+  const a=area(st.floor),t=area(1)+area(2);
+  $('#fFloor').innerHTML=`${st.floor}F <b>${a.toFixed(2)}㎡</b>（${(a*.3025).toFixed(1)}坪）`;
+  $('#fAll').innerHTML=`延床 <b>${t.toFixed(2)}㎡</b>（${(t*.3025).toFixed(1)}坪）`;
+  $('#fGrid').textContent=`グリッド ${MODS[st.mod]}mm ÷ ${st.div} = ${fmt(step())}mm・1帖 = ${tUnit().toFixed(3).replace(/0+$/,'')}㎡`;
+}
+function ensureVis(){
+  const si=get(sel);if(!si||!view||st.mode=='wall')return;
+  const W=svg.clientWidth,H=svg.clientHeight,ins=$(edit?'#pinsp':'#insp'),mob=innerWidth<=760;
+  let x0=8,y0=8,x1=W-8,y1=H-8;if(mob)y1=H-ins.offsetHeight-20;else if(W-ins.offsetWidth-30>200)x1=W-ins.offsetWidth-30;
+  const aw=x1-x0-60,ah=y1-y0-70;let t={...view};
+  if(si.w*t.s>aw||si.h*t.s>ah){t.s=clampS(Math.min(aw/si.w,ah/si.h));t.tx=(x0+x1)/2-(si.x+si.w/2)*t.s;t.ty=(y0+y1)/2+8-(si.y+si.h/2)*t.s;}
+  else{const px=t.tx+si.x*t.s,py=t.ty+si.y*t.s,pw=si.w*t.s,ph=si.h*t.s;
+    if(px<x0+30)t.tx+=x0+30-px;else if(px+pw>x1-30)t.tx+=x1-30-(px+pw);
+    if(py<y0+40)t.ty+=y0+40-py;else if(py+ph>y1-30)t.ty+=y1-30-(py+ph);}
+  if(t.s===view.s&&Math.abs(t.tx-view.tx)<1&&Math.abs(t.ty-view.ty)<1)return;
+  const f={...view},t0=performance.now(),rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const stp=n=>{const k=rm?1:Math.min(1,(n-t0)/200),e=1-(1-k)**3;view={s:f.s+(t.s-f.s)*e,tx:f.tx+(t.tx-f.tx)*e,ty:f.ty+(t.ty-f.ty)*e};draw();if(k<1&&!ptrs.size)requestAnimationFrame(stp);};
+  requestAnimationFrame(stp);
+}
+const laterVis=()=>{};
+$('#iMore').onclick=()=>{const el=$('#insp');el.classList.toggle('ex');$('#iMore').textContent=el.classList.contains('ex')?'閉じる':'詳細';laterVis();};
+function arm(id){const el=$(id);el.classList.add('arm');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('arm'),450);}
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify({st,uid}))}catch(e){}}
+const snapState=()=>JSON.stringify({i:st.items,r:st.rm});
+const loadState=j=>{const o=JSON.parse(j);st.items=o.i;st.rm=o.r;};
+function pushUndo(){undo.push(snapState());if(undo.length>100)undo.shift();redo=[];}
+function commit(){save();draw();ui();}
+function doUndo(){if(!undo.length)return;redo.push(snapState());loadState(undo.pop());if(!get(sel))sel=null;commit();}
+function doRedo(){if(!redo.length)return;undo.push(snapState());loadState(redo.pop());if(!get(sel))sel=null;commit();}
+
+function fit(){
+  const W=svg.clientWidth||600,H=svg.clientHeight||400,c=flo();let x0=0,y0=0,x1=MODS[st.mod]*9,y1=MODS[st.mod]*7;
+  if(c.length){x0=Math.min(...c.map(i=>i.x));y0=Math.min(...c.map(i=>i.y));x1=Math.max(...c.map(i=>i.x+i.w));y1=Math.max(...c.map(i=>i.y+i.h));}
+  const narrow=W<560,pl=narrow?70:90,pr=narrow?24:(W>900?300:40),pb=narrow?150:40;
+  const s=clampS(Math.min((W-pl-pr)/(x1-x0),(H-50-pb)/(y1-y0)));
+  view={s,tx:pl+((W-pl-pr)-(x1-x0)*s)/2-x0*s,ty:46+((H-50-pb)-(y1-y0)*s)/2-y0*s};draw();
+}
+function zoomAt(f,mx,my){const ax=(mx-view.tx)/view.s,ay=(my-view.ty)/view.s;view.s=clampS(view.s*f);view.tx=mx-ax*view.s;view.ty=my-ay*view.s;draw();}
+
+function toMM(cx,cy){const r=svg.getBoundingClientRect();return{x:(cx-r.left-view.tx)/view.s,y:(cy-r.top-view.ty)/view.s};}
+function edges(it){const o={x:[],y:[]};for(const r of flo())if(r.t=='room'&&r!==it)for(const[a,b]of poly(r)){o.x.push(a);o.y.push(b);}return o;}
+function snapAxis(v,len,E,g){const thr=12/view.s;let b=null,bd=thr;for(const e of E){let q=Math.abs(v-e);if(q<bd){bd=q;b=e;}q=Math.abs(v+len-e);if(q<bd){bd=q;b=e-len;}}return b!==null?b:snap(v,g);}
+function near(v,arr){const thr=12/view.s;let b=null,bd=thr;for(const e of arr){const q=Math.abs(v-e);if(q<bd){bd=q;b=e;}}return b;}
+
+function attach(it,cx,cy){
+  const thr=34/view.s,seen=new Set();let best=null,bd=thr;
+  for(const q of wallSegs(st.floor)){if(q.o=='d')continue;const key=q.o+q.c+':'+q.L[0];if(seen.has(key))continue;seen.add(key);const[a,b]=q.L,al=q.o=='h'?cx:cy,pe=q.o=='h'?cy:cx,cl=Math.min(b,Math.max(a,al)),dd=Math.hypot(pe-q.c,al-cl);
+    if(dd<bd){bd=dd;best={o:q.o,c:q.c,a,b};}}
+  if(!best)return false;
+  const len=Math.max(it.w,it.h),th=Math.min(it.w,it.h),half=len/2;
+  let al=snap(best.o=='h'?cx:cy,step()/2);if(best.b-best.a>=len)al=Math.min(best.b-half,Math.max(best.a+half,al));
+  if(it.k=='door'){const lo=(best.o=='h'?cy:cx)<best.c;it.w=it.h=len;
+    if(best.o=='h'){it.rot=lo?0:180;it.x=al-half;it.y=lo?best.c-len:best.c;}else{it.rot=lo?270:90;it.y=al-half;it.x=lo?best.c-len:best.c;}}
+  else if(best.o=='h'){it.w=len;it.h=th;if((it.rot||0)%180)it.rot=0;it.x=al-half;it.y=best.c-th/2;}
+  else{it.w=th;it.h=len;if(!((it.rot||0)%180))it.rot=90;it.x=best.c-th/2;it.y=al-half;}
+  it.wall=true;return true;
+}
+function move(d,p){const it=d.it,g=step(),E=edges(it),cx=d.o.x+d.o.w/2+p.x-d.p0.x,cy=d.o.y+d.o.h/2+p.y-d.p0.y;
+  if(ATT[it.k]){if(attach(it,cx,cy))return;it.wall=false;}
+  if(it.t=='fix'&&st.free){setPos(it,Math.round((cx-it.w/2)/5)*5,Math.round((cy-it.h/2)/5)*5);return;}
+  const fg=it.t=='room'?g:g/2;setPos(it,snapAxis(cx-it.w/2,it.w,E.x,fg),snapAxis(cy-it.h/2,it.h,E.y,fg));}
+function shapeDrag(d,p){const it=d.it,g=istep(it),P=d.pts0,n=P.length;it.pts=P.map(q=>[...q]);
+  const E=edges(it);for(let k=0;k<n;k++){if(d.m=='vx'&&k===d.i)continue;if(d.m=='ed'&&(k===d.i||k===(d.i+1)%n))continue;E.x.push(P[k][0]);E.y.push(P[k][1]);}
+  const sx=v=>{const e=near(v,E.x);return e!==null?e:snap(v,g)},sy=v=>{const e=near(v,E.y);return e!==null?e:snap(v,g)};
+  if(d.m=='vx')it.pts[d.i]=[sx(p.x),sy(p.y)];
+  else{const i=d.i,j=(i+1)%n,a=P[i],b=P[j];
+    if(Math.abs(a[1]-b[1])<.5){const y=sy(a[1]+p.y-d.p0.y);it.pts[i][1]=it.pts[j][1]=y;}
+    else if(Math.abs(a[0]-b[0])<.5){const x=sx(a[0]+p.x-d.p0.x);it.pts[i][0]=it.pts[j][0]=x;}
+    else{const L=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/L,ny=(b[0]-a[0])/L,dd=(p.x-d.p0.x)*nx+(p.y-d.p0.y)*ny;it.pts[i]=[a[0]+nx*dd,a[1]+ny*dd];it.pts[j]=[b[0]+nx*dd,b[1]+ny*dd];}}
+  bbox(it);}
+function split(it,i){const P=it.pts,n=P.length,a=P[i],b=P[(i+1)%n],g=istep(it),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  for(const ax of[0,1])if(Math.abs(a[1-ax]-b[1-ax])<.5){const v=snap(m[ax],g);if(v>Math.min(a[ax],b[ax])+.5&&v<Math.max(a[ax],b[ax])-.5)m[ax]=v;}
+  P.splice(i+1,0,[...m],[...m]);selV=i+1;}
+function clean(it){if(!it.pts)return;const o=[];for(const q of it.pts){const l=o[o.length-1];if(l&&n2(l,q))continue;o.push(q);}
+  while(o.length>3&&n2(o[0],o[o.length-1]))o.pop();if(o.length!==it.pts.length)selV=null;if(o.length>=3)it.pts=o;bbox(it);}
+function resize(d,p){
+  const it=d.it,o=d.o,h=d.h,room=it.t=='room',g=step(),ig=room?istep(it):st.free?10:50,E=room?edges(it):{x:[],y:[]},mn=ig,off=room&&isOff(it);
+  if(h.includes('e')){const e=near(p.x,E.x);it.w=Math.max(mn,e!==null?e-o.x:snap(p.x-o.x,ig));}
+  if(h.includes('s')){const e=near(p.y,E.y);it.h=Math.max(mn,e!==null?e-o.y:snap(p.y-o.y,ig));}
+  if(h.includes('w')){const R=o.x+o.w,e=near(p.x,E.x);let x=e!==null?e:off?R-snap(R-p.x,ig):snap(p.x,room?g:ig);x=Math.min(x,R-mn);it.x=x;it.w=R-x;}
+  if(h.includes('n')){const B=o.y+o.h,e=near(p.y,E.y);let y=e!==null?e:off?B-snap(B-p.y,ig):snap(p.y,room?g:ig);y=Math.min(y,B-mn);it.y=y;it.h=B-y;}
+}
+
+const ptrs=new Map();let drag=null,pinch=null;
+function pinchInfo(){const[a,b]=[...ptrs.values()],r=svg.getBoundingClientRect();return{d:Math.hypot(a.x-b.x,a.y-b.y),mx:(a.x+b.x)/2-r.left,my:(a.y+b.y)/2-r.top};}
+svg.addEventListener('pointerdown',e=>{
+  try{svg.setPointerCapture(e.pointerId)}catch(_){}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2){const q=pinchInfo();pinch={d0:q.d,s0:view.s,ax:(q.mx-view.tx)/view.s,ay:(q.my-view.ty)/view.s};if(drag&&drag.pushed)save();drag=null;return;}
+  if(ptrs.size>2)return;
+  const p=toMM(e.clientX,e.clientY);
+  if(st.mode=='wall'){const w=e.target.closest('[data-w]');
+    if(w){drag={m:'pend',w:+w.dataset.w,tx:view.tx,ty:view.ty,cx:e.clientX,cy:e.clientY};return;}
+    if(selW){selW=null;ui();draw();}drag={m:'pan',tx:view.tx,ty:view.ty,cx:e.clientX,cy:e.clientY};return;}
+  const h=e.target.closest('[data-h]'),g=e.target.closest('[data-id]');
+  if(edit){const v=e.target.closest('[data-vx]'),ed=e.target.closest('[data-ed]'),si=get(sel);
+    if(si&&(v||ed)){const pts0=si.pts.map(q=>[...q]);if(v){selV=+v.dataset.vx;drag={m:'vx',it:si,i:selV,pts0,p0:p,cx:e.clientX,cy:e.clientY};ui();draw();}else drag={m:'ed',it:si,i:+ed.dataset.ed,pts0,p0:p,cx:e.clientX,cy:e.clientY};return;}}
+  if(h&&get(sel)){const it=get(sel);drag={m:'rs',h:h.dataset.h,it,o:{...it},p0:p};}
+  else if(g&&sel===+g.dataset.id){const it=get(sel);drag={m:'mv',it,o:{...it},p0:p,cx:e.clientX,cy:e.clientY};}
+  else if(g){drag={m:'pend',id:+g.dataset.id,tx:view.tx,ty:view.ty,cx:e.clientX,cy:e.clientY};}
+  else{if(sel!==null){sel=null;ui();draw();}drag={m:'pan',tx:view.tx,ty:view.ty,cx:e.clientX,cy:e.clientY};}
+});
+svg.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&ptrs.size===2){const q=pinchInfo();view.s=clampS(pinch.s0*q.d/pinch.d0);view.tx=q.mx-pinch.ax*view.s;view.ty=q.my-pinch.ay*view.s;draw();return;}
+  if(!drag)return;
+  if(drag.m=='pend'){if(Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)<6)return;drag.m='pan';}
+  if(drag.m=='pan'){view.tx=drag.tx+e.clientX-drag.cx;view.ty=drag.ty+e.clientY-drag.cy;draw();return;}
+  if((drag.m=='mv'||drag.m=='vx'||drag.m=='ed')&&!drag.moved){if(Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)<5)return;drag.moved=true;}
+  if(!drag.pushed){pushUndo();drag.pushed=true;}
+  const p=toMM(e.clientX,e.clientY);drag.m=='mv'?move(drag,p):drag.m=='rs'?resize(drag,p):shapeDrag(drag,p);draw();ui();
+});
+const endPtr=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size)return;
+  if(drag&&drag.m=='pend'){if(e.type=='pointerup'){if(drag.w!=null){const q=segsNow[drag.w];selW=q.o=='d'?{o:'d',p1:q.p1,p2:q.p2}:{o:q.o,c:q.c,a:q.a,b:q.b};arm('#winsp');}
+    else{const it=get(drag.id);if(it){if(sel!==it.id){arm('#insp');edit=false;selV=null;}sel=it.id;}}ui();draw();}drag=null;return;}
+  if(drag&&drag.m=='ed'&&!drag.moved&&e.type=='pointerup'){pushUndo();split(drag.it,drag.i);drag=null;commit();return;}
+  if(drag&&(drag.m=='vx'||drag.m=='ed')&&drag.moved){clean(drag.it);draw();ui();}
+  if(drag&&drag.pushed)save();const vis=drag&&drag.m!='pan'&&drag.m!='vx'&&drag.m!='ed';drag=null;if(vis)laterVis();};
+svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',endPtr);
+svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top);},{passive:false});
+
+function mk(t,k,cx,cy){const M=MODS[st.mod];let it;
+  if(t=='room'){const r=ROOMS.find(a=>a[0]==k);it={id:uid++,t,k,f:st.floor,name:r[1],c:r[2],w:r[3]*M,h:r[4]*M,mod:null};}
+  else{const a=FIX.find(q=>q[0]==k);it={id:uid++,t,k,f:st.floor,name:a[1],w:a[2],h:a[3],rot:0};}
+  const g=t=='room'?step():step()/2;it.x=snap(cx-it.w/2,g);it.y=snap(cy-it.h/2,g);
+  if(ATT[k])attach(it,cx,cy);
+  return it;}
+
+const pal=$('#pal');
+pal.innerHTML='<h3>部屋</h3>'+ROOMS.map(r=>`<button class="pi" data-t="room" data-k="${r[0]}"><b style="background:${r[2]}"></b>${r[1]}</button>`).join('')+
+  '<h3>設備・建具</h3>'+FIX.map(f=>{const sc=28/Math.max(f[2],f[3]);return`<button class="pi" data-t="fix" data-k="${f[0]}"><svg viewBox="-16 -16 32 32">${sym(f[0],f[2]*sc,Math.max(f[3]*sc,3))}</svg>${f[1]}</button>`;}).join('');
+let pd=null;
+const toRoomMode=()=>{if(st.mode!='room'){st.mode='room';selW=null;}};
+pal.addEventListener('pointerdown',e=>{const b=e.target.closest('.pi');if(!b)return;pd={t:b.dataset.t,k:b.dataset.k,x:e.clientX,y:e.clientY,id:e.pointerId,dr:null};});
+addEventListener('pointermove',e=>{if(!pd||e.pointerId!==pd.id)return;
+  if(!pd.dr){const r=svg.getBoundingClientRect();const inside=e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom;
+    if(Math.hypot(e.clientX-pd.x,e.clientY-pd.y)<12||!inside)return;
+    toRoomMode();pushUndo();const p=toMM(e.clientX,e.clientY),it=mk(pd.t,pd.k,p.x,p.y);st.items.push(it);sel=it.id;arm('#insp');pd.dr={m:'mv',it,o:{...it},p0:p,moved:true,pushed:true};}
+  move(pd.dr,toMM(e.clientX,e.clientY));draw();ui();});
+const palEnd=e=>{if(!pd||e.pointerId!==pd.id)return;
+  if(pd.dr){save();laterVis();}
+  else if(e.type==='pointerup'&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)<12){const r=svg.getBoundingClientRect(),c=toMM(r.left+r.width/2,r.top+r.height/2);
+    toRoomMode();pushUndo();const it=mk(pd.t,pd.k,c.x,c.y);st.items.push(it);sel=it.id;arm('#insp');commit();laterVis();}
+  pd=null;};
+addEventListener('pointerup',palEnd);addEventListener('pointercancel',palEnd);
+
+const segs=(id,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b){fn(b.dataset.v);commit();}});
+segs('#segMod',v=>st.mod=v);segs('#segDiv',v=>st.div=+v);segs('#segFl',v=>{st.floor=+v;sel=null;selW=null;edit=false;});segs('#segTm',v=>st.tm=v);
+segs('#segMode',v=>{st.mode=v;sel=null;selW=null;edit=false;});
+$('#bUndo').onclick=doUndo;$('#bRedo').onclick=doRedo;
+const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+const dMsg=(t,ng)=>{const m=$('#dMsg');m.textContent=t;m.classList.toggle('ng',!!ng);};
+const dump=()=>JSON.stringify({app:'madori-editor',ver:1,saved:new Date().toLocaleString('ja-JP'),uid,st:{...st,mode:'room'}});
+$('#bData').onclick=()=>{$('#dSave').style.display=inFrame?'none':'';dMsg('');$('#dText').value='';$('#dlg').classList.add('on');};
+$('#dClose').onclick=()=>$('#dlg').classList.remove('on');
+$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('#dlg').classList.remove('on');});
+$('#dSave').onclick=()=>{try{const d=new Date(),n=`madori-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}.json`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([dump()],{type:'application/json'}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);dMsg(`${n} を保存しました`);}catch(e){dMsg('保存できませんでした。コピーを使ってください',1);}};
+$('#dCopy').onclick=async()=>{const t=dump();try{await navigator.clipboard.writeText(t);dMsg('コピーしました。移し先の「データ」で貼り付けて読み込んでください');}catch(e){const x=$('#dText');x.value=t;x.focus();x.select();dMsg('自動でコピーできませんでした。下の欄の文字をすべてコピーしてください',1);}};
+function loadData(t){let j;try{j=JSON.parse(t);}catch(e){return dMsg('データの形式が正しくありません',1);}
+  const ns=j&&j.st;if(!ns||!Array.isArray(ns.items))return dMsg('間取りのデータが見つかりません',1);
+  pushUndo();const u=undo;st=ns;st.rm=st.rm||[];st.tm=st.tm||'grid';st.mode='room';undo=u;uid=Math.max(j.uid||1,...st.items.map(i=>i.id+1),1);
+  sel=null;selW=null;edit=false;fit();commit();dMsg(`読み込みました（部品 ${st.items.length} 個${j.saved?'・'+j.saved+' に保存':''}）`);}
+$('#dFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>loadData(String(r.result));r.readAsText(f);e.target.value='';});
+$('#dPaste').onclick=()=>{const t=$('#dText').value.trim();if(!t)return dMsg('貼り付ける欄が空です',1);loadData(t);};
+let rs=0,rt;
+$('#bReset').onclick=()=>{const b=$('#bReset');if(!rs){rs=1;b.classList.add('warn');b.textContent='もう一度押すと初期化';rt=setTimeout(()=>{rs=0;b.classList.remove('warn');b.textContent='サンプルに戻す';},3000);return;}
+  clearTimeout(rt);rs=0;b.classList.remove('warn');b.textContent='サンプルに戻す';pushUndo();const u=undo,tm=st.tm;st=sample();st.tm=tm;undo=u;sel=null;selW=null;fit();commit();};
+$('#zIn').onclick=()=>zoomAt(1.25,svg.clientWidth/2,svg.clientHeight/2);
+$('#zOut').onclick=()=>zoomAt(.8,svg.clientWidth/2,svg.clientHeight/2);
+$('#zFit').onclick=fit;
+
+let snapName=null;
+$('#iName').addEventListener('focus',()=>snapName=snapState());
+$('#iName').addEventListener('input',e=>{const si=get(sel);if(si){si.name=e.target.value;draw();}});
+$('#iName').addEventListener('change',()=>{if(snapName&&snapName!==snapState()){undo.push(snapName);redo=[];}snapName=null;commit();});
+for(const[id,k]of[['#iW','w'],['#iH','h']])$(id).addEventListener('change',e=>{const si=get(sel),v=Math.min(50000,parseFloat(e.target.value));if(!si||!(v>=10))return ui();pushUndo();
+  if(si.pts){const f=v/si[k],ax=k=='w'?0:1,o=k=='w'?si.x:si.y;si.pts=si.pts.map(q=>{const r=[...q];r[ax]=o+(q[ax]-o)*f;return r;});bbox(si);}else si[k]=v;commit();});
+$('#iMod').addEventListener('click',e=>{const b=e.target.closest('button'),si=get(sel);if(!b||!si)return;pushUndo();si.mod=b.dataset.v||null;commit();});
+$('#iFree').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.free=b.dataset.v=='free';commit();});
+$('#iSt').addEventListener('click',e=>{const b=e.target.closest('button'),si=get(sel);if(!b||!si)return;pushUndo();si.ss=b.dataset.v;delete si.wn;commit();});
+for(const id of['#iT1','#iT2'])$(id).addEventListener('click',e=>{const b=e.target.closest('button'),si=get(sel);if(!b||!si)return;pushUndo();const i=+$(id).dataset.i;si.wn=[wnOf(si,0),wnOf(si,1)];si.wn[i]=+b.dataset.v;commit();});
+$('#iN').addEventListener('change',e=>{const si=get(sel),v=Math.round(+e.target.value);if(!si||!(v>=3&&v<=30))return ui();pushUndo();si.n=v;commit();});
+$('#iFH').addEventListener('change',e=>{const v=Math.round(+e.target.value);if(!(v>=1500&&v<=6000))return ui();st.fh=v;commit();});
+$('#aMir').onclick=()=>{const si=get(sel);if(!si)return;pushUndo();si.mir=!si.mir;commit();};
+iFl.addEventListener('click',e=>{const b=e.target.closest('button'),si=get(sel);if(!b||!si)return;pushUndo();si.fl=b.dataset.v;commit();});
+$('#aRot').onclick=()=>{const si=get(sel);if(!si)return;pushUndo();const cx=si.x+si.w/2,cy=si.y+si.h/2;
+  if(si.t=='fix'&&si.k=='door'){si.rot=((si.rot||0)+90)%360;si.wall=false;}
+  else if(si.pts){si.pts=si.pts.map(([x,y])=>[cx-(y-cy),cy+(x-cx)]);bbox(si);setPos(si,snap(si.x,step()),snap(si.y,step()));}
+  else{[si.w,si.h]=[si.h,si.w];if(si.t=='fix'){si.rot=((si.rot||0)+90)%360;si.x=cx-si.w/2;si.y=cy-si.h/2;si.wall=false;}else{if(isSt(si))si.rot=((si.rot||0)+90)%360;si.x=snap(cx-si.w/2,step());si.y=snap(cy-si.h/2,step());}}commit();};
+$('#aDup').onclick=()=>{const si=get(sel);if(!si)return;pushUndo();const n={...si,id:uid++,x:si.x+step(),y:si.y+step(),wall:false};if(si.pts)n.pts=si.pts.map(q=>[q[0]+step(),q[1]+step()]);st.items.push(n);sel=n.id;commit();};
+const del=()=>{const si=get(sel);if(!si)return;pushUndo();st.items=st.items.filter(i=>i!==si);sel=null;edit=false;commit();};
+$('#aShape').onclick=()=>{const si=get(sel);if(!si)return;if(!si.pts)si.pts=poly(si).map(q=>[...q]);edit=true;selV=null;commit();laterVis();};
+$('#pDelV').onclick=()=>{const si=get(sel);if(!si||!si.pts||selV==null||si.pts.length<=3)return;pushUndo();si.pts.splice(selV,1);selV=null;bbox(si);commit();};
+$('#pRect').onclick=()=>{const si=get(sel);if(!si||!si.pts)return;pushUndo();bbox(si);si.pts=poly({x:si.x,y:si.y,w:si.w,h:si.h});selV=null;commit();};
+$('#pDone').onclick=()=>{const si=get(sel);edit=false;selV=null;if(si&&si.pts){clean(si);if(isRect(si.pts)){bbox(si);delete si.pts;}}commit();};
+$('#aDel').onclick=del;
+$('#wAct').onclick=()=>{if(!selW)return;pushUndo();const f=st.floor;
+  if(selW.o=='d'){if(isRm(selW,f))st.rm=st.rm.filter(r=>!(r.f===f&&r.o=='d'&&sameD(r,selW)));else st.rm.push({f,o:'d',p1:selW.p1,p2:selW.p2});}
+  else if(isRm(selW,f)){const n=[];for(const r of st.rm){if(r.f===f&&r.o===selW.o&&Math.abs(r.c-selW.c)<.5&&r.a<selW.b-.5&&r.b>selW.a+.5){if(selW.a-r.a>.5)n.push({...r,b:selW.a});if(r.b-selW.b>.5)n.push({...r,a:selW.b});}else n.push(r);}st.rm=n;}
+  else st.rm.push({f,o:selW.o,c:selW.c,a:selW.a,b:selW.b});
+  commit();};
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+  if((e.key==='Delete'||e.key==='Backspace')&&(sel!==null||selW)){e.preventDefault();if(edit){$('#pDelV').click();}else if(st.mode=='wall'){if(selW&&!isRm(selW,st.floor))$('#wAct').click();}else del();}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo();}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();doRedo();}
+  else if(e.key==='Escape'){sel=null;selW=null;edit=false;draw();ui();}});
+
+const ro=new ResizeObserver(()=>{view?draw():fit();});ro.observe(stage);
+
+function start(d){
+  let s=d&&d.st;
+  if(!s){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.st&&Array.isArray(j.st.items)){s=j.st;uid=j.uid||1;}}catch(e){}}
+  else uid=d.uid||1;
+  st=s||sample();st.rm=st.rm||[];for(const i of st.items)if(i.t=='room'&&isSt(i)&&i.rot==null)i.rot=i.w>i.h?90:0;st.tm=st.tm||'grid';st.mode=st.mode||'room';
+  uid=Math.max(uid,...st.items.map(i=>i.id+1),1);
+  if(d&&d.view)view=d.view;
+  ui();view?draw():fit();
+}
+window.claude?.hot?.snapshot?.(()=>({st,uid,view}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body>
+</html>
