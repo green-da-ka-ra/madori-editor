@@ -41,7 +41,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 1
 .sp{flex:1}
 .ib{border:0;background:var(--chip);height:40px;min-width:40px;padding:0 10px;border-radius:10px;display:grid;place-items:center;font-size:13px;font-weight:600}
 .ib:disabled{opacity:.35}
-.ib.warn{color:#fff;background:var(--warn)}
+.ib.warn{color:#fff;background:var(--warn)}.ib.pj{display:flex;gap:6px;max-width:220px}.ib.pj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:760px){header{gap:6px;padding:6px 8px;flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x}header>*{flex:none}.bt{display:none}.sp{flex:1 0 4px}.brand{font-size:14px}.brand small{display:none}.x{display:none}.seg button{padding:0 8px;height:32px}.ib{height:36px;min-width:36px}#bReset{font-size:12px;padding:0 8px}}
 </style>
 <header>
@@ -53,8 +53,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 1
   <div class="sp"></div>
   <button class="ib" id="bUndo" aria-label="元に戻す" title="元に戻す"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4L2.5 7.5 6 11"/><path d="M3 7.5h7.5a4.5 4.5 0 010 9H8"/></svg></button>
   <button class="ib" id="bRedo" aria-label="やり直す" title="やり直す"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4l3.5 3.5L12 11"/><path d="M15 7.5H7.5a4.5 4.5 0 000 9H10"/></svg></button>
-  <button class="ib" id="bData">データ</button>
-  <button class="ib" id="bReset">サンプルに戻す</button>
+  <button class="ib pj" id="bProj" aria-label="プロジェクトとデータ"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M2 5.5V14a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1H9L7.5 4H3a1 1 0 00-1 1.5z"/></svg><span id="bProjN">プロジェクト</span></button>
 </header>
 
 <style>
@@ -172,19 +171,30 @@ body.sel #pal,body.sel footer{display:none}
 #dlg button,#dlg label.btn{height:44px;border:0;border-radius:10px;background:var(--chip);font-weight:600;font-size:13.5px;display:grid;place-items:center;cursor:pointer}
 #dlg .pri{background:var(--acc);color:#fff}
 #dlg textarea{width:100%;height:96px;border:1px solid var(--line);background:var(--chip);border-radius:10px;padding:8px;font:12px/1.4 ui-monospace,monospace;color:var(--ink);resize:vertical;-webkit-user-select:text;user-select:text}
+#pList{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:42vh;overflow-y:auto}
+#pList li{background:var(--chip);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+#pList li.cur{box-shadow:inset 0 0 0 2px var(--acc)}
+.pn b{display:block;font-size:15px;overflow-wrap:anywhere}.pn span{font-size:12px;color:var(--sub)}
+.pa{display:flex;gap:6px;flex-wrap:wrap}#dlg .pa button{height:38px;flex:1 1 60px;background:var(--panel);font-size:12.5px}#dlg .pa .pri{background:var(--acc);color:#fff}#dlg .pa .del{color:#d6383b}
+.rn{width:100%;height:38px;border:1px solid var(--acc);border-radius:8px;background:var(--panel);padding:0 10px;font-size:16px}
+.ck{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink)}.ck input{width:20px;height:20px}
 #dMsg{font-size:13px;font-weight:600;color:var(--acc);min-height:1.2em}
 #dMsg.ng{color:#d6383b}
 </style>
 <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dTitle"><div class="box">
-  <h2 id="dTitle">データの書き出し・読み込み</h2>
-  <p>間取りはこの端末のこのアプリの中にだけ保存されています。別の端末やインストールしたアプリへ移すときは、書き出したデータを移し先で読み込んでください。</p>
-  <h3>書き出し</h3>
-  <div class="r"><button class="pri" id="dSave">ファイルに保存</button><button id="dCopy">コピー</button></div>
-  <h3>読み込み</h3>
+  <h2 id="dTitle">プロジェクト</h2>
+  <h3>新しく作る</h3>
+  <div class="r"><button class="pri" id="dNew">空の間取り</button><button id="dNewS">サンプルから</button></div>
+  <h3>保存されている間取り</h3>
+  <ul id="pList"></ul>
+  <h3>書き出し（編集中の間取り）</h3>
+  <label class="ck"><input type="checkbox" id="dAll"> すべてのプロジェクトをまとめて書き出す（バックアップ用）</label>
+  <div class="r"><button id="dSave">ファイルに保存</button><button id="dCopy">コピー</button></div>
+  <h3>読み込み（新しいプロジェクトとして追加）</h3>
   <div class="r"><label class="btn" for="dFile">ファイルを選ぶ</label><input id="dFile" type="file" accept=".json,application/json,text/plain" hidden></div>
   <textarea id="dText" placeholder="コピーしたデータをここに貼り付け" aria-label="読み込むデータ"></textarea>
   <div class="r"><button id="dPaste">貼り付けた内容を読み込む</button></div>
-  <p>読み込むと、いまの間取りは置き換わります（元に戻すボタンで戻せます）。</p>
+  <p>間取りはこの端末のこのアプリの中に保存されます。別の端末へ移すときや、バックアップを取るときは書き出してください。</p>
   <div id="dMsg"></div>
   <div class="r"><button id="dClose">閉じる</button></div>
 </div></div>
@@ -197,7 +207,7 @@ footer .seg{padding:2px}footer .seg button{height:28px;padding:0 9px;font-size:1
 footer em{font-style:normal;margin-left:auto;font-size:11.5px}
 @media(max-width:760px){footer{padding:5px 10px;gap:4px 12px;font-size:11.5px}footer em{display:none}}
 </style>
-<footer><span id="fFloor"></span><span id="fAll"></span><span id="fGrid"></span><span class="tm">帖の計算<span class="seg" id="segTm"><button data-v="grid">マス基準</button><button data-v="re">1.62㎡</button></span></span><em>最初に表示される間取りはサンプルです</em></footer>
+<footer><span id="fFloor"></span><span id="fAll"></span><span id="fGrid"></span><span class="tm">帖の計算<span class="seg" id="segTm"><button data-v="grid">マス基準</button><button data-v="re">1.62㎡</button></span></span><em id="fNote">表示中の間取りはサンプルです</em></footer>
 
 <script>
 {
@@ -446,7 +456,7 @@ function ui(){
   }
   if(wm&&selW){const r=isRm(selW,st.floor);$('#wLen').innerHTML=`${fmt(segLen(selW))}<span>mm</span>`;$('#wMeta').textContent=`${st.floor}F${r?'・削除済み':''}`;
     $('#wAct').textContent=r?'壁を元に戻す':'この壁を削除';$('#wAct').classList.toggle('del',!r);}
-  const area=f=>st.items.filter(i=>i.f===f&&i.t=='room'&&i.k!=='bal').reduce((a,i)=>a+areaOf(i),0);
+  const area=f=>flArea(f);$('#fNote').style.display=meta()&&meta().sample?'':'none';
   const a=area(st.floor),t=area(1)+area(2);
   $('#fFloor').innerHTML=`${st.floor}F <b>${a.toFixed(2)}㎡</b>（${(a*.3025).toFixed(1)}坪）`;
   $('#fAll').innerHTML=`延床 <b>${t.toFixed(2)}㎡</b>（${(t*.3025).toFixed(1)}坪）`;
@@ -470,7 +480,15 @@ const laterVis=()=>{};
 $('#iMore').onclick=()=>{const el=$('#insp');el.classList.toggle('ex');$('#iMore').textContent=el.classList.contains('ex')?'閉じる':'詳細';laterVis();};
 function arm(id){const el=$(id);el.classList.add('arm');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('arm'),450);}
 
-function save(){try{localStorage.setItem(KEY,JSON.stringify({st,uid}))}catch(e){}}
+const PK='madori-projects-v1',PD=id=>'madori-p-'+id,mem={};
+const ls={get(k){try{const v=localStorage.getItem(k);if(v!=null)return JSON.parse(v);}catch(e){}return k in mem?JSON.parse(mem[k]):null;},
+  set(k,v){const t=JSON.stringify(v);mem[k]=t;try{localStorage.setItem(k,t);}catch(e){}},del(k){delete mem[k];try{localStorage.removeItem(k);}catch(e){}}};
+let proj={cur:null,list:[]},pid=null;
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const blank=()=>({mod:'shaku',div:2,floor:1,tm:'grid',mode:'room',rm:[],items:[]});
+const meta=()=>proj.list.find(q=>q.id===pid);
+const flArea=(f,S=st)=>S.items.filter(i=>i.f===f&&i.t=='room'&&i.k!=='bal').reduce((a,i)=>a+areaOf(i),0);
+function save(){if(!pid)return;ls.set(PD(pid),{st,uid});const m=meta();if(m){m.updated=Date.now();m.area=flArea(1)+flArea(2);}ls.set(PK,proj);}
 const snapState=()=>JSON.stringify({i:st.items,r:st.rm});
 const loadState=j=>{const o=JSON.parse(j);st.items=o.i;st.rm=o.r;};
 function pushUndo(){undo.push(snapState());if(undo.length>100)undo.shift();redo=[];}
@@ -600,22 +618,50 @@ segs('#segMode',v=>{st.mode=v;sel=null;selW=null;edit=false;});
 $('#bUndo').onclick=doUndo;$('#bRedo').onclick=doRedo;
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 const dMsg=(t,ng)=>{const m=$('#dMsg');m.textContent=t;m.classList.toggle('ng',!!ng);};
-const dump=()=>JSON.stringify({app:'madori-editor',ver:1,saved:new Date().toLocaleString('ja-JP'),uid,st:{...st,mode:'room'}});
-$('#bData').onclick=()=>{$('#dSave').style.display=inFrame?'none':'';dMsg('');$('#dText').value='';$('#dlg').classList.add('on');};
+function norm(S){S.rm=S.rm||[];S.tm=S.tm||'grid';S.mode='room';S.items=S.items||[];for(const i of S.items)if(i.t=='room'&&isSt(i)&&i.rot==null)i.rot=i.w>i.h?90:0;return S;}
+function useState(S,v){st=norm(S);uid=Math.max(1,...st.items.map(i=>i.id+1));undo=[];redo=[];sel=null;selW=null;edit=false;view=v||null;ui();view?draw():fit();}
+function openProject(id){if(pid&&id!==pid)save();const d=ls.get(PD(id));pid=id;proj.cur=id;useState(d&&d.st?d.st:blank());ls.set(PK,proj);renderProj();}
+function addProject(name,S,o={}){const id=newId(),t=Date.now();proj.list.unshift({id,name,created:t,updated:t,sample:!!o.sample,area:flArea(1,norm(S))+flArea(2,S)});ls.set(PD(id),{st:S});ls.set(PK,proj);if(o.open!==false)openProject(id);else renderProj();return id;}
+function nextName(){let n=proj.list.length+1;while(proj.list.some(q=>q.name==='間取り'+n))n++;return '間取り'+n;}
+let renaming=null,delArm=null,delT;
+const fmtD=t=>{const d=new Date(t);return`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;};
+function renderProj(){
+  $('#bProjN').textContent=meta()?meta().name:'プロジェクト';
+  $('#pList').innerHTML=proj.list.map(q=>{const c=q.id===pid,r=renaming===q.id;
+    return`<li data-id="${esc(q.id)}" class="${c?'cur':''}"><div class="pn">${r?`<input class="rn" value="${esc(q.name)}" maxlength="30" aria-label="プロジェクト名">`:`<b>${esc(q.name)}</b>`}<span>${c?'編集中・':''}更新 ${fmtD(q.updated)}${q.area!=null?`・延床 ${q.area.toFixed(1)}㎡`:''}</span></div>
+    <div class="pa">${r?'<button data-a="rnok" class="pri">名前を保存</button>':`${c?'':'<button data-a="open" class="pri">開く</button>'}<button data-a="rn">名前変更</button><button data-a="dup">複製</button><button data-a="del" class="del">${delArm===q.id?'本当に削除':'削除'}</button>`}</div></li>`;}).join('');
+  const inp=$('#pList .rn');if(inp){inp.focus();inp.select();inp.onkeydown=e=>{if(e.key==='Enter')$('#pList [data-a=rnok]').click();};}
+}
+$('#pList').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const id=b.closest('li').dataset.id,q=proj.list.find(x=>x.id===id);if(!q)return;const a=b.dataset.a;
+  if(a=='open'){openProject(id);$('#dlg').classList.remove('on');}
+  else if(a=='rn'){renaming=id;renderProj();}
+  else if(a=='rnok'){const v=$('#pList .rn').value.trim();if(v)q.name=v;renaming=null;ls.set(PK,proj);renderProj();}
+  else if(a=='dup'){if(id===pid)save();const d=ls.get(PD(id));if(d&&d.st){addProject(q.name+' のコピー',JSON.parse(JSON.stringify(d.st)),{open:false});dMsg(`「${q.name}」を複製しました`);}}
+  else if(a=='del'){if(delArm!==id){delArm=id;clearTimeout(delT);delT=setTimeout(()=>{delArm=null;renderProj();},3000);renderProj();return;}
+    delArm=null;proj.list=proj.list.filter(x=>x.id!==id);ls.del(PD(id));
+    if(!proj.list.length)addProject(nextName(),blank());else if(id===pid){pid=null;openProject(proj.list[0].id);}else{ls.set(PK,proj);renderProj();}
+    dMsg(`「${q.name}」を削除しました`);}
+});
+$('#bProj').onclick=()=>{save();renaming=null;delArm=null;$('#dSave').style.display=inFrame?'none':'';dMsg('');$('#dText').value='';renderProj();$('#dlg').classList.add('on');};
 $('#dClose').onclick=()=>$('#dlg').classList.remove('on');
 $('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('#dlg').classList.remove('on');});
-$('#dSave').onclick=()=>{try{const d=new Date(),n=`madori-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}.json`;
+$('#dNew').onclick=()=>{addProject(nextName(),blank());$('#dlg').classList.remove('on');};
+$('#dNewS').onclick=()=>{addProject('サンプル',sample(),{sample:true});$('#dlg').classList.remove('on');};
+const stamp=()=>new Date().toLocaleString('ja-JP');
+function dump(){save();if($('#dAll').checked)return JSON.stringify({app:'madori-editor',ver:2,saved:stamp(),projects:proj.list.map(q=>({name:q.name,st:(ls.get(PD(q.id))||{}).st})).filter(x=>x.st)});
+  return JSON.stringify({app:'madori-editor',ver:2,saved:stamp(),name:meta()?meta().name:'間取り',st:{...st,mode:'room'}});}
+$('#dSave').onclick=()=>{try{const d=new Date(),ds=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+  const nm=$('#dAll').checked?'全プロジェクト':(meta()?meta().name:'間取り'),n=`madori-${nm.replace(/[\\/:*?"<>|\s]+/g,'_')}-${ds}.json`;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([dump()],{type:'application/json'}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);dMsg(`${n} を保存しました`);}catch(e){dMsg('保存できませんでした。コピーを使ってください',1);}};
-$('#dCopy').onclick=async()=>{const t=dump();try{await navigator.clipboard.writeText(t);dMsg('コピーしました。移し先の「データ」で貼り付けて読み込んでください');}catch(e){const x=$('#dText');x.value=t;x.focus();x.select();dMsg('自動でコピーできませんでした。下の欄の文字をすべてコピーしてください',1);}};
+$('#dCopy').onclick=async()=>{const t=dump();try{await navigator.clipboard.writeText(t);dMsg('コピーしました。移し先の「プロジェクト」で貼り付けて読み込んでください');}catch(e){const x=$('#dText');x.value=t;x.focus();x.select();dMsg('自動でコピーできませんでした。下の欄の文字をすべてコピーしてください',1);}};
 function loadData(t){let j;try{j=JSON.parse(t);}catch(e){return dMsg('データの形式が正しくありません',1);}
-  const ns=j&&j.st;if(!ns||!Array.isArray(ns.items))return dMsg('間取りのデータが見つかりません',1);
-  pushUndo();const u=undo;st=ns;st.rm=st.rm||[];st.tm=st.tm||'grid';st.mode='room';undo=u;uid=Math.max(j.uid||1,...st.items.map(i=>i.id+1),1);
-  sel=null;selW=null;edit=false;fit();commit();dMsg(`読み込みました（部品 ${st.items.length} 個${j.saved?'・'+j.saved+' に保存':''}）`);}
+  const ok=x=>x&&x.st&&Array.isArray(x.st.items);let L=[];
+  if(j&&Array.isArray(j.projects))L=j.projects.filter(ok);else if(ok(j))L=[{name:j.name,st:j.st}];
+  if(!L.length)return dMsg('間取りのデータが見つかりません',1);
+  let first=null;for(const x of L.slice().reverse())first=addProject((x.name||'読み込んだ間取り').slice(0,30),x.st,{open:false});
+  openProject(first);dMsg(`${L.length}件の間取りを読み込みました${j.saved?'（'+j.saved+' に保存されたデータ）':''}`);}
 $('#dFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>loadData(String(r.result));r.readAsText(f);e.target.value='';});
 $('#dPaste').onclick=()=>{const t=$('#dText').value.trim();if(!t)return dMsg('貼り付ける欄が空です',1);loadData(t);};
-let rs=0,rt;
-$('#bReset').onclick=()=>{const b=$('#bReset');if(!rs){rs=1;b.classList.add('warn');b.textContent='もう一度押すと初期化';rt=setTimeout(()=>{rs=0;b.classList.remove('warn');b.textContent='サンプルに戻す';},3000);return;}
-  clearTimeout(rt);rs=0;b.classList.remove('warn');b.textContent='サンプルに戻す';pushUndo();const u=undo,tm=st.tm;st=sample();st.tm=tm;undo=u;sel=null;selW=null;fit();commit();};
 $('#zIn').onclick=()=>zoomAt(1.25,svg.clientWidth/2,svg.clientHeight/2);
 $('#zOut').onclick=()=>zoomAt(.8,svg.clientWidth/2,svg.clientHeight/2);
 $('#zFit').onclick=fit;
@@ -659,15 +705,16 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
 const ro=new ResizeObserver(()=>{view?draw():fit();});ro.observe(stage);
 
 function start(d){
-  let s=d&&d.st;
-  if(!s){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.st&&Array.isArray(j.st.items)){s=j.st;uid=j.uid||1;}}catch(e){}}
-  else uid=d.uid||1;
-  st=s||sample();st.rm=st.rm||[];for(const i of st.items)if(i.t=='room'&&isSt(i)&&i.rot==null)i.rot=i.w>i.h?90:0;st.tm=st.tm||'grid';st.mode=st.mode||'room';
-  uid=Math.max(uid,...st.items.map(i=>i.id+1),1);
-  if(d&&d.view)view=d.view;
-  ui();view?draw():fit();
+  const P=ls.get(PK);
+  if(P&&Array.isArray(P.list)&&P.list.length)proj=P;
+  else{proj={cur:null,list:[]};const old=ls.get(KEY),has=old&&old.st&&Array.isArray(old.st.items);const id=newId(),t=Date.now(),S=norm(has?old.st:sample());
+    proj.list.push({id,name:has?'間取り1':'サンプル',created:t,updated:t,sample:!has,area:flArea(1,S)+flArea(2,S)});ls.set(PD(id),{st:S});proj.cur=id;ls.set(PK,proj);}
+  if(!proj.list.some(q=>q.id===proj.cur))proj.cur=proj.list[0].id;
+  pid=d&&d.pid&&proj.list.some(q=>q.id===d.pid)?d.pid:proj.cur;proj.cur=pid;
+  const S=d&&d.st&&d.pid===pid?d.st:(ls.get(PD(pid))||{}).st;
+  useState(S||blank(),d&&d.pid===pid?d.view:null);renderProj();
 }
-window.claude?.hot?.snapshot?.(()=>({st,uid,view}));
+window.claude?.hot?.snapshot?.(()=>({st,uid,view,pid}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
 </script>

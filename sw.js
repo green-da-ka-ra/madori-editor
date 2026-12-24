@@ -1,5 +1,5 @@
 // 更新したら VERSION を変えると、端末のキャッシュが新しくなります
-const VERSION = 'madori-v1';
+const VERSION = 'madori-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
